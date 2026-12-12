@@ -10,6 +10,12 @@ on:
       - '**.md'
       - 'docs/**'
       - '.github/ISSUE_TEMPLATE/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'SECURITY.md'
+      - '.github/assets/**'
+      - '.github/scripts/ci-clean.py'
+      - '.github/scripts/hermes_rom_lab_verifier.py'
       - '.github/workflows/Auto-Clean.yml'
       - '.github/workflows/sync-immortalwrt.yml'
       - '.github/workflows/build-*.yml'
@@ -41,11 +47,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   plan:
+    permissions:
+      contents: write
+      actions: write
     name: "Plan [rockchip] Matrix (PassWall=${{ inputs.passwall || 'both' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -127,7 +135,7 @@ jobs:
 
       - name: Checkout Cleanup Script
         if: always()
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
@@ -145,6 +153,8 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/ci-clean.py" --pre-build
 
   build:
+    permissions:
+      contents: read
     name: "Build [${{ matrix.tag_prefix }}] ${{ matrix.job_title }}"
     needs: plan
     runs-on: ubuntu-latest
@@ -160,7 +170,7 @@ jobs:
 
     steps:
       - name: Checkout Branch (rockchip)
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
           persist-credentials: false
@@ -232,7 +242,7 @@ jobs:
 
       - name: Restore Build Cache (rockchip / ${{ matrix.id }})
         id: cache-restore
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             /mnt/build_wrt/.ccache
@@ -449,7 +459,7 @@ jobs:
 
       - name: Save Build Cache (rockchip / ${{ matrix.id }})
         if: success() && inputs.modem_revision == '' && steps.cache-restore.outputs.cache-hit != 'true' && (matrix.passwall == false || inputs.passwall == 'true')
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           key: wrt-rockchip-${{ matrix.id }}-${{ hashFiles('tools/**', 'toolchain/**', 'feeds.conf.default', matrix.config) }}
           path: |
@@ -546,7 +556,7 @@ jobs:
           PYEOF
 
       - name: Upload Firmware to Actions Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.organize.outputs.status == 'success' && github.event_name == 'workflow_dispatch' && inputs.release == false
         with:
           name: ${{ matrix.tag_prefix }}_${{ env.BUILD_DATE }}
@@ -568,7 +578,7 @@ jobs:
 
       - name: Upload Staged Release Artifact
         if: steps.organize.outputs.status == 'success' && (github.event_name != 'workflow_dispatch' || inputs.release != false)
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-fallback-${{ matrix.tag_prefix }}-r${{ github.run_id }}-a${{ github.run_attempt }}
           path: |
@@ -804,7 +814,7 @@ jobs:
 
       - name: Checkout Publisher Script
         if: steps.check.outputs.has_fallback == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
           persist-credentials: false
