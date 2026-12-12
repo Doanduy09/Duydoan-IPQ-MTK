@@ -33,11 +33,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   plan:
+    permissions:
+      contents: write
+      actions: write
     name: "Plan [master] Matrix (${{ inputs.target || 'all' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -161,7 +163,7 @@ jobs:
 
       - name: Checkout Cleanup Script
         if: always()
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
@@ -179,6 +181,8 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/ci-clean.py" --pre-build
 
   build:
+    permissions:
+      contents: read
     name: "Build [${{ matrix.tag_prefix }}] ${{ matrix.job_title }}"
     needs: plan
     runs-on: ubuntu-latest
@@ -194,7 +198,7 @@ jobs:
 
     steps:
       - name: Checkout Branch (master)
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
           persist-credentials: false
@@ -267,7 +271,7 @@ jobs:
 
       - name: Restore Build Cache (master / ${{ matrix.id }})
         id: cache-restore
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             /mnt/build_wrt/.ccache
@@ -479,7 +483,7 @@ jobs:
 
       - name: Save Build Cache (master / ${{ matrix.id }})
         if: success() && inputs.modem_revision == '' && steps.cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           key: wrt-master-${{ matrix.id }}-${{ hashFiles('tools/**', 'toolchain/**', 'feeds.conf.default', matrix.config) }}
           path: |
@@ -528,11 +532,11 @@ jobs:
           rel_title = os.environ.get("MATRIX_RELEASE_TITLE", title)
           build_date = os.environ["BUILD_DATE"]
           profiles_path = os.path.join(fw_dir, "profiles.json")
-          profiles = []
+          profiles_dict = {}
           if os.path.isfile(profiles_path):
               with open(profiles_path, "r", encoding="utf-8") as f:
-                  data = json.load(f)
-              profiles = sorted(data.get("profiles", {}).keys())
+                  profiles_dict = json.load(f).get("profiles", {})
+          profiles = sorted(profiles_dict.keys())
 
           mf_pkgs = set()
           kernel_ver = ""
@@ -593,10 +597,38 @@ jobs:
               f"* **Compilation Mode**: Unified Multi-Target Matrix Build (**{len(profiles)} thiết bị được biên dịch & xác thực thực tế**)",
               f"* **Default Theme**: LuCI Argon (Tiếng Việt + Argon Config đầy đủ)",
               "",
-              f"#### 📱 Danh Sách {len(profiles)} Thiết Bị Trong Bản Phát Hành Này:",
           ]
+          quick_pick = []
+          mid_q = os.environ.get("MATRIX_ID", "")
+          if mid_q == "mediatek-filogic":
+              quick_pick = [
+                  "#### 🔍 Tìm Nhanh Thiết Bị Phổ Biến (`Ctrl+F` ở mục Assets bên dưới):",
+                  "- **Viettel / SDMC NR3053**: U-Boot gốc chọn **`sdmc_mt3053`** (`factory.ubi` / `sysupgrade.bin`); U-BootMod chọn **`viettel_nr3053`** (`.itb`).",
+                  "- **Viettel 32X6 (256MB/128MB)**: Chỉ chọn **`viettel_32x6`** (`.itb`) — TUYỆT ĐỐI KHÔNG flash chéo ảnh/FIP với NR3053.",
+                  "- **ASUS TUF-AX4200 / AX6000**: Tìm **`asus_tuf-ax4200`** / **`asus_tuf-ax6000`**.",
+                  "",
+              ]
+          elif mid_q == "ramips-mt7621":
+              quick_pick = [
+                  "#### 🔍 Tìm Nhanh Thiết Bị (`Ctrl+F`): `viettel_vap-120wd` (chỉ NoPassWall), `xiaomi_mi-router-3g`, `xiaomi_mi-router-3-pro`.",
+                  "",
+              ]
+          elif mid_q == "ipq40xx-generic":
+              quick_pick = [
+                  "#### 🔍 Tìm Nhanh Thiết Bị (`Ctrl+F`): `p2w_r619ac-128m` (MIBIB 128MiB), `p2w_r619ac-64m` (chỉ NoPassWall).",
+                  "",
+              ]
+          lines.extend(quick_pick)
+          lines.extend([
+              f"#### 📱 Bảng Chi Tiết {len(profiles)} Thiết Bị (Model / Profile ID / Định Dạng):",
+              "| Thiết bị (Model) | Profile ID | Các định dạng sẵn có |",
+              "|---|---|---|",
+          ])
           for p in profiles:
-              lines.append(f"- `{p}`")
+              info = profiles_dict.get(p) or {}
+              titles = ", ".join(f"{t.get('vendor', '')} {t.get('model', '')} {t.get('variant', '')}".strip() for t in (info.get("titles") or [])) or p
+              imgs = [(im.get("name", "").split(f"{p}-", 1)[-1] if f"{p}-" in im.get("name", "") else im.get("type", im.get("name", ""))) for im in (info.get("images") or [])]
+              lines.append(f"| **{titles}** | `{p}` | {', '.join(f'`{x}`' for x in imgs) or '—'} |")
           lines.extend([
               "",
               "#### ⚠️ Lưu Ý Flash An Toàn:",
@@ -618,7 +650,7 @@ jobs:
           PYEOF
 
       - name: Upload Firmware to Actions Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: steps.organize.outputs.status == 'success' && github.event_name == 'workflow_dispatch' && inputs.release == false
         with:
           name: ${{ matrix.tag_prefix }}_${{ env.BUILD_DATE }}
@@ -640,7 +672,7 @@ jobs:
 
       - name: Upload Staged Release Artifact
         if: steps.organize.outputs.status == 'success' && (github.event_name != 'workflow_dispatch' || inputs.release != false)
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-fallback-${{ matrix.tag_prefix }}-r${{ github.run_id }}-a${{ github.run_attempt }}
           path: |
@@ -876,7 +908,7 @@ jobs:
 
       - name: Checkout Publisher Script
         if: steps.check.outputs.has_fallback == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
           persist-credentials: false
