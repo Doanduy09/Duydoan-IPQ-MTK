@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [VERIFIED-GOLDEN: ci-prepare-v4-passwall2-lean-vi-and-mt3053-guard | 2026-11-27 | DO NOT MODIFY UNLESS TARGETED]
-# Unified Pre-Build Preparation, 5G Package Embedding & NAND Partition Gate (Duydoan-IPQ-MTK)
+# Unified Pre-Build Preparation, 5G Package Embedding & NAND Partition Gate (Duydoan-IPQ-MDT)
 set -euo pipefail
 
 echo "=========================================================="

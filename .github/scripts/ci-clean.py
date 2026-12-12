@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """
-Pre-Build & Post-Publish GitHub CI Cleanup for Doanduy09/Duydoan-IPQ-MTK.
+Pre-Build & Post-Publish GitHub CI Cleanup for Doanduy09/Duydoan-IPQ-MDT.
 - --pre-build: Run at start of `plan` job before matrix builds start.
   Deletes old failed/cancelled runs (keeps max 1 recent success run), completed-run
   artifacts, orphan draft releases matching the rebuilt prefixes, legacy caches,
   and excess caches (>1 per active prefix), while protecting active in-progress runs.
 - --post-publish --tag TAG: Run after a new release is published cleanly.
   Deletes older published releases (+ Git tags) of the exact same variant prefix,
-  keeping KEEP_RELEASES newest (default: 1).
+  keeping KEEP_RELEASES newest (default: 2).
 """
 
 import argparse
@@ -325,7 +325,7 @@ def release_rank(rel: dict) -> tuple[int, int, str]:
     )
 
 
-def purge_old_published_for_tag(repo: str, new_tag: str, keep_releases: int = 1) -> None:
+def purge_old_published_for_tag(repo: str, new_tag: str, keep_releases: int = 2) -> None:
     m = GENERATED_TAG_RE.fullmatch(new_tag)
     if not m:
         print(f">> [POST-PUBLISH] Tag '{new_tag}' does not match variant pattern; skipping auto-prune.", flush=True)
@@ -442,7 +442,7 @@ def main() -> int:
         return 0
 
     tag = (args.tag or os.environ.get("RELEASE_TAG") or "").strip()
-    keep = int(os.environ.get("KEEP_RELEASES", "1"))
+    keep = int(os.environ.get("KEEP_RELEASES", "2"))
     if tag:
         purge_old_published_for_tag(repo, tag, keep_releases=keep)
     cur_run_id = int(os.environ.get("CUR_RUN_ID") or os.environ.get("GITHUB_RUN_ID") or "0")
