@@ -1,39 +1,11 @@
-# Security Policy
+# Security Policy — DoanDuy ImmortalWrt & Wi-Fi 7 Firmware (`Duydoan-IPQ-MDT`)
 
-OpenWrt security maintenance relies on volunteers. You can help by submitting
-pull requests to fix vulnerabilities or backport security fixes.
+## Phạm Vi Hỗ Trợ
+- **6 nhánh được duy trì:** `master` (SNAPSHOT K6.18), `master-passwall`, `filogic-wed-25.12` (K6.12 `mt_wifi` + HNAT/WED), `qualcomm-nss-25.12` (K6.12 Full-NSS 12.5), `qualcommbe-wifi7` (K6.18 PPE + `ath12k`), và `rockchip` (ARMv8 K6.18).
+- Mỗi nhánh có đặc thù kernel/driver riêng (`mt_wifi` đóng nguồn, Qualcomm NSS/PPE firmware blob, `ath12k` backports); chỉ hỗ trợ khắc phục lỗi cấu hình và kernel/driver trong phạm vi nhánh đó.
 
-See also the [OpenWrt security documentation](https://openwrt.org/docs/guide-developer/security).
-
-## Supported versions
-
-Security fixes cover the main development branch and the latest stable release
-series. A stable series reaches End of Life when the next major release is
-published and receives no further security fixes. Use the latest minor release
-or a recent snapshot; not every security fix receives a CVE or advisory.
-
-## Reporting vulnerabilities
-
-You MUST use public issues or better a public pull request if:
-
-- The vulnerability is already public.
-- The fix only requires updating packages or backporting a public patch.
-- The attack requires physical access.
-
-You SHOULD use public issues or better a public pull request if the security issue:
-
-- Affects a rarely used package.
-- Requires an unusual configuration.
-
-Report other, non-public vulnerabilities privately through GitHub Security
-Advisories in the affected repository:
-
-- [Main OpenWrt repository](https://github.com/openwrt/openwrt/security/advisories/new)
-- [LuCI](https://github.com/openwrt/luci/security/advisories/new)
-- [Packages](https://github.com/openwrt/packages/security/advisories/new)
-
-Alternatively, email [contact@openwrt.org](mailto:contact@openwrt.org).
-
-Include the affected version, configuration, and steps to reproduce.
-Priority goes to vulnerabilities
-affecting default configurations, popular packages, or commonly used settings.
+## Báo Lỗ Hổng & Sự Cố Nạp Ảnh
+- **Lỗ hổng bảo mật riêng của bản build / script CI / gói tích hợp:** gửi báo cáo riêng tư qua [GitHub Security Advisories của Duydoan-IPQ-MDT](https://github.com/Doanduy09/Duydoan-IPQ-MDT/security/advisories/new).
+- **Lỗi ROM, Wi-Fi, mất mạng hoặc nghi ngờ brick khi flash:** mở Issue bằng mẫu `Bug / Brick Report` kèm đầy đủ: tên model, revision phần cứng, release tag, biến thể (`PassWall`/`NoPassWall`), loại file (`.itb` / `factory` / `sysupgrade`), và trạng thái *Keep settings*.
+- **Lỗ hổng lõi OpenWrt / Linux upstream:** có thể đối chiếu thêm tại [OpenWrt Security Documentation](https://openwrt.org/docs/guide-developer/security).
+- **Cảnh báo:** Tuyệt đối không đăng công khai tài khoản PPPoE, PIN/PUK SIM, khóa cụm Mesh, mật khẩu Wi-Fi hay token Telegram vào Issue.

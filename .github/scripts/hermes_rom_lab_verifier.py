@@ -1252,7 +1252,7 @@ def format_telegram_section(results: list) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Hermes Debian VM Virtual Lab ROM Verifier")
-    ap.add_argument("--repo", default="Doanduy09/Duydoan-IPQ-MTK")
+    ap.add_argument("--repo", default="Doanduy09/Duydoan-IPQ-MDT")
     ap.add_argument("--run-id", default="")
     ap.add_argument("--run-attempt", default="")
     ap.add_argument("--expected-count", type=int, default=0)
