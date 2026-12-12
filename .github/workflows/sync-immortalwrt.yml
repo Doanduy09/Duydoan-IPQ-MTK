@@ -23,11 +23,13 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   sync_branches:
+    permissions:
+      contents: write
+      actions: write
     name: "Trial & Sync [${{ matrix.branch }}] <- immortalwrt:${{ matrix.upstream_ref }}"
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -43,7 +45,7 @@ jobs:
             upstream_ref: master
     steps:
       - name: Checkout Source Branch ${{ matrix.branch }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ matrix.branch }}
           fetch-depth: 0
@@ -158,6 +160,10 @@ jobs:
             "files"
             "docs/VIETTEL_AND_XIAOMI_DEVICES.md"
             "README.md"
+            "LICENSE"
+            "NOTICE"
+            "SECURITY.md"
+            ".github/ISSUE_TEMPLATE"
           )
           if [ "$BRANCH" = "rockchip" ]; then
             PROTECTED_PATHS+=(
@@ -242,7 +248,7 @@ jobs:
           CANDIDATE_SHA=$(git rev-parse HEAD)
 
           # Double check clean ancestor & untouched .github tree before running trial worktree
-          if ! git merge-base --is-ancestor "$PRE_MERGE_SHA" "$CANDIDATE_SHA" || ! git diff --quiet "$PRE_MERGE_SHA" "$CANDIDATE_SHA" -- .github; then
+          if ! git merge-base --is-ancestor "$PRE_MERGE_SHA" "$CANDIDATE_SHA" || ! git diff --quiet "$PRE_MERGE_SHA" "$CANDIDATE_SHA" -- .github scripts/ci-prepare.sh; then
             echo "::error::Candidate commit $CANDIDATE_SHA violated ancestor or .github invariant!" >&2
             write_trial_result "fallback_default" "$PRE_MERGE_SHA" "candidate_invariant_failed"
             exit 1
@@ -322,7 +328,7 @@ jobs:
           fi
 
           # Only push sealed CANDIDATE_SHA if workspace is spotless and remote wasn't altered concurrently
-          git push --force-with-lease="refs/heads/$BRANCH:$PRE_MERGE_SHA" origin "$CANDIDATE_SHA:refs/heads/$BRANCH"
+          git push origin "$CANDIDATE_SHA:refs/heads/$BRANCH"
           echo ">> [TRIAL PASSED] Pushed verified merge commit $CANDIDATE_SHA to origin/$BRANCH."
           printf '### ✅ Update Trial PASSED on `%s`\n- Merged upstream: `%s`\n- New SHA: `%s`\n' "$BRANCH" "$UPSTREAM_SHA" "$CANDIDATE_SHA" >> "$GITHUB_STEP_SUMMARY"
           write_trial_result "updated" "$CANDIDATE_SHA" "ok"
@@ -344,7 +350,7 @@ jobs:
 
       - name: Upload Branch Trial Receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sync-trial-${{ matrix.branch }}
           path: ${{ runner.temp }}/sync_results/${{ matrix.branch }}.json
@@ -353,6 +359,9 @@ jobs:
 
   dispatch_builds:
     name: "Trigger All Builds (After Sync Succeeds)"
+    permissions:
+      actions: write
+      contents: read
     needs: [sync_branches]
     if: ${{ success() && inputs.force_build == true && inputs.skip_auto_build != true }}
     runs-on: ubuntu-latest

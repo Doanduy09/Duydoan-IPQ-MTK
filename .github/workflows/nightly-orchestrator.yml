@@ -25,14 +25,16 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  actions: write
-  contents: write
+  contents: read
 
 jobs:
   orchestrate:
+    permissions:
+      actions: write
+      contents: write
     name: "Nightly Slot-Packed Controller (18/20)"
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 355
     steps:
       - name: Run GitHub-Native Trial-Gate & 18/20 Slot-Packed Orchestrator
         env:
@@ -124,24 +126,24 @@ jobs:
                       jobs.extend(page.get("jobs", []))
               return jobs
 
-          def dispatch_and_capture(wf, extra_args):
-              before_raw = gh_cmd(["run", "list", "-R", REPO, "--workflow", wf, "--limit", "1", "--json", "databaseId"])
-              before_id = None
+          def dispatch_and_capture(wf, extra_args, already_tracked=None):
+              known = set(already_tracked or ())
+              before_raw = gh_cmd(["run", "list", "-R", REPO, "--workflow", wf, "--limit", "10", "--json", "databaseId"])
               if before_raw:
-                  arr = json.loads(before_raw)
-                  if arr:
-                      before_id = int(arr[0]["databaseId"])
+                  for item in json.loads(before_raw):
+                      known.add(int(item["databaseId"]))
 
               if gh_cmd(["workflow", "run", wf, "--repo", REPO, "--ref", "master", *extra_args]) is None:
                   raise RuntimeError(f"Failed to dispatch {wf}")
 
               for _ in range(24):
                   time.sleep(5)
-                  cur_raw = gh_cmd(["run", "list", "-R", REPO, "--workflow", wf, "--limit", "1", "--json", "databaseId"])
+                  cur_raw = gh_cmd(["run", "list", "-R", REPO, "--workflow", wf, "--limit", "10", "--json", "databaseId,event"])
                   if cur_raw:
-                      arr = json.loads(cur_raw)
-                      if arr and int(arr[0]["databaseId"]) != before_id:
-                          return int(arr[0]["databaseId"])
+                      for item in sorted(json.loads(cur_raw), key=lambda x: int(x["databaseId"])):
+                          cid = int(item["databaseId"])
+                          if cid != SELF_RUN_ID and cid not in known and item.get("event") == "workflow_dispatch":
+                              return cid
               raise RuntimeError(f"Timed out capturing run_id after dispatching {wf}")
 
           def count_effective_child_jobs(tracked):
@@ -225,7 +227,7 @@ jobs:
           tracked = {}
           pending = list(QUEUE)
           start_ts = time.time()
-          max_build_sec = 4.5 * 3600
+          max_build_sec = 5.0 * 3600
 
           while True:
               ar, eff, errs = count_effective_child_jobs(tracked)
@@ -234,7 +236,7 @@ jobs:
                   next_pending = []
                   for wf, cost, extra in pending:
                       if eff + cost <= MAX_CHILD_JOBS:
-                          rid = dispatch_and_capture(wf, extra)
+                          rid = dispatch_and_capture(wf, extra, tracked)
                           tracked[rid] = cost
                           eff += cost
                           ar += 1
@@ -286,23 +288,35 @@ jobs:
               except Exception as exc:
                   log(f"[WARN] Fallback dispatch failed: {exc}")
 
-          log(">>> [STEP 4/4] Dispatching Auto-Clean.yml...")
-          gh_cmd(["workflow", "run", "Auto-Clean.yml", "--repo", REPO, "--ref", "master"], retries=2)
-
           lines = []
           failed = 0
           for rid in tracked:
               info = gh_api_json(f"repos/{REPO}/actions/runs/{rid}") or {}
-              conc = info.get("conclusion") or info.get("status") or "unknown"
+              st = info.get("status") or "unknown"
+              conc = info.get("conclusion") or st
+              if st != "completed":
+                  conc = f"incomplete:{st}"
               name = info.get("name") or f"run-{rid}"
-              icon = "✅" if conc == "success" else "❌"
-              if conc != "success":
+              icon = "✅" if st == "completed" and conc == "success" else "❌"
+              if st != "completed" or conc != "success":
                   failed += 1
               lines.append(f"{icon} {name} (<code>{rid}</code>): <b>{conc}</b>")
 
+          for wf, _cost, _extra in pending:
+              failed += 1
+              lines.append(f"❌ {wf}: <b>not_dispatched (timeout)</b>")
+
+          if failed == 0 and len(tracked) == len(QUEUE):
+              log(">>> [STEP 4/4] All 6/6 builds succeeded -> Dispatching Auto-Clean.yml...")
+              gh_cmd(["workflow", "run", "Auto-Clean.yml", "--repo", REPO, "--ref", "master"], retries=2)
+              clean_note = "Triggered (6/6 passed)"
+          else:
+              log(f">>> [STEP 4/4] Skipping Auto-Clean.yml (failed_or_missing={failed}, tracked={len(tracked)}/{len(QUEUE)})")
+              clean_note = "Skipped to preserve rollback"
+
           body = "\n".join(lines) if lines else "(no tracked builds)"
-          summary(f"### GitHub Nightly Orchestrator Report\n- Sync: `{sync_conc}`\n\n" + "\n".join(f"- {l}" for l in lines))
-          send_tg(f"🏁 <b>[Hoàn Tất Lịch Build Đêm GitHub Native]</b>\nTrial Sync: <code>{sync_conc}</code> | Trần: <code>{MAX_CHILD_JOBS}/20</code>\n{body}")
-          if failed > 0:
+          summary(f"### GitHub Nightly Orchestrator Report\n- Sync: `{sync_conc}`\n- Auto-Clean: `{clean_note}`\n\n" + "\n".join(f"- {l}" for l in lines))
+          send_tg(f"🏁 <b>[Hoàn Tất Lịch Build Đêm GitHub Native]</b>\nTrial Sync: <code>{sync_conc}</code> | Auto-Clean: <code>{clean_note}</code> | Trần: <code>{MAX_CHILD_JOBS}/20</code>\n{body}")
+          if failed > 0 or len(tracked) != len(QUEUE):
               sys.exit(1)
           PYORCH

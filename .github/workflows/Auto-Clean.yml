@@ -3,7 +3,7 @@
 # Smart Maintenance Workflow: Purge old releases & obsolete runs safely (NEVER TOUCH IN-PROGRESS RUNS)
 
 name: Auto-Clean & Release Purge
-run-name: "[Hệ Thống] Auto-Clean & Release Purge (Giữ 1 Release Mới Nhất Mỗi Nhóm & Cache Mới Nhất)"
+run-name: "[Hệ Thống] Auto-Clean & Release Purge (Giữ 2 Release Mới Nhất Mỗi Nhóm & Cache Mới Nhất)"
 
 on:
   schedule:
@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       keep_success_runs:
-        description: 'Số run thành công giữ lại (Mặc định 1. Run đang build được BẢO TỒN NGUYÊN VẸN)'
+        description: 'Số run thành công giữ lại (Mặc định 2. Run đang build được BẢO TỒN NGUYÊN VẸN)'
         required: false
-        default: '1'
+        default: '2'
         type: string
 
 concurrency:
@@ -23,11 +23,13 @@ concurrency:
   queue: max
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   smart_clean:
+    permissions:
+      contents: write
+      actions: write
     name: Clean Old Runs & Releases
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -37,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           CURRENT_RUN_ID: ${{ github.run_id }}
-          KEEP_SUCCESS: ${{ inputs.keep_success_runs || '1' }}
+          KEEP_SUCCESS: ${{ inputs.keep_success_runs || '2' }}
         run: |
           python3 - << 'PYEOF'
           from datetime import datetime, timezone
@@ -45,7 +47,7 @@ jobs:
 
           repo = os.environ.get("REPO", "")
           current_run_id = int(os.environ.get("CURRENT_RUN_ID", "0"))
-          raw_keep = os.environ.get("KEEP_SUCCESS", "1").strip()
+          raw_keep = os.environ.get("KEEP_SUCCESS", "2").strip()
           try:
               keep_success = max(1, int(raw_keep))
           except ValueError:
@@ -340,7 +342,7 @@ jobs:
                   break
               ordered = sorted(group, key=release_rank, reverse=True)
               stable = [release["tagName"] for release in ordered if not release["isPrerelease"]]
-              keep = set(stable[:1])
+              keep = set(stable[:2])
               for release in ordered:
                   tag = release["tagName"]
                   if tag in keep or release["isImmutable"] or release["isPrerelease"]:
@@ -364,7 +366,7 @@ jobs:
                   elif "HTTP 404" not in (prod_res.stderr or ""):
                       print(f"Keeping release {tag} (fail-closed: producer run {rm.group(1)} lookup failed).", flush=True)
                       continue
-                  # Build mới là xóa cái củ ngay lập tức (chỉ giữ 1 bản mới nhất đã completed)
+                  # Giữ lại ít nhất 2 bản phát hành đã hoàn tất mới nhất mỗi nhóm để luôn có bản quay lui
                   print(f"Deleting superseded release {tag}", flush=True)
                   result = subprocess.run(["gh", "release", "delete", tag, "--repo", repo, "--yes", "--cleanup-tag"])
                   if result.returncode:
